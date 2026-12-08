@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kamera Foto Peminjam</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f172a;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px}
+  h1{font-size:1.05rem;margin:4px 0 2px}
+  p.s{margin:0 0 12px;font-size:.82rem;color:#94a3b8;text-align:center}
+  .kotak{position:relative;width:100%;max-width:420px;aspect-ratio:3/4;background:#000;border-radius:16px;overflow:hidden}
+  video,canvas,img{width:100%;height:100%;object-fit:cover;display:block}
+  video{transform:scaleX(-1)}              /* pratinjau seperti cermin; hasil foto tidak dibalik */
+  .pesan{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:.9rem;color:#cbd5e1}
+  .aksi{display:flex;gap:10px;margin-top:14px;width:100%;max-width:420px}
+  button{flex:1;border:0;border-radius:12px;padding:13px 10px;font-size:.95rem;font-weight:600;cursor:pointer}
+  .utama{background:#2563eb;color:#fff}.ok{background:#16a34a;color:#fff}.abu{background:#334155;color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+  <h1>Foto Peminjam</h1>
+  <p class="s">Hadapkan wajah ke kamera dengan pencahayaan cukup, lalu tekan Ambil Foto.</p>
+
+  <div class="kotak">
+    <video id="v" autoplay playsinline muted></video>
+    <img id="hasil" class="hide" alt="Hasil foto">
+    <div class="pesan" id="pesan">Membuka kamera...</div>
+  </div>
+  <canvas id="c" class="hide"></canvas>
+
+  <div class="aksi">
+    <button class="utama" id="b-ambil" disabled>Ambil Foto</button>
+    <button class="abu hide" id="b-ulang">Ulangi</button>
+    <button class="ok hide" id="b-pakai">Gunakan Foto</button>
+  </div>
+
+<script>
+(function () {
+  var v = document.getElementById('v'), c = document.getElementById('c'), hasil = document.getElementById('hasil'), pesan = document.getElementById('pesan');
+  var bAmbil = document.getElementById('b-ambil'), bUlang = document.getElementById('b-ulang'), bPakai = document.getElementById('b-pakai');
+  var stream = null, data = '';
+
+  function tampil(t) { pesan.textContent = t || ''; pesan.classList.toggle('hide', !t); }
+
+  function mulai() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      tampil('Browser tidak mendukung kamera. Tutup jendela ini dan gunakan tombol "Ambil / Pilih Foto".');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
+      .then(function (s) {
+        stream = s; v.srcObject = s; tampil('');
+        v.onloadedmetadata = function () { bAmbil.disabled = false; };
+      })
+      .catch(function (e) {
+        tampil('Kamera tidak dapat dibuka (' + (e && e.name ? e.name : 'error') + '). Izinkan akses kamera pada browser, atau gunakan tombol "Ambil / Pilih Foto".');
+      });
+  }
+
+  function berhenti() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+
+  bAmbil.onclick = function () {
+    var w = v.videoWidth, h = v.videoHeight;
+    if (!w || !h) return;
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(v, 0, 0, w, h);
+    data = c.toDataURL('image/jpeg', 0.85);
+    hasil.src = data; hasil.classList.remove('hide'); v.classList.add('hide');
+    bAmbil.classList.add('hide'); bUlang.classList.remove('hide'); bPakai.classList.remove('hide');
+  };
+
+  bUlang.onclick = function () {
+    data = ''; hasil.classList.add('hide'); v.classList.remove('hide');
+    bAmbil.classList.remove('hide'); bUlang.classList.add('hide'); bPakai.classList.add('hide');
+  };
+
+  bPakai.onclick = function () {
+    if (!data) return;
+    if (!window.opener || window.opener.closed) {
+      tampil('Halaman aplikasi tidak ditemukan. Tutup jendela ini lalu buka kamera lagi dari form peminjaman.');
+      return;
+    }
+    // Hanya dikirim ke jendela yang membuka halaman ini (aplikasi inventaris)
+    window.opener.postMessage({ type: 'FOTO_PEMINJAM', image: data }, '*');
+    berhenti();
+    setTimeout(function () { window.close(); }, 300);
+  };
+
+  window.addEventListener('beforeunload', berhenti);
+  mulai();
+})();
+</script>
+</body>
+</html>
